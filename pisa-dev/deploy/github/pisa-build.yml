@@ -1,51 +1,55 @@
-# Builds the PISA ThingsBoard server and Edge images (linux/amd64) and pushes them to GitHub Container Registry:
-#   ghcr.io/<owner>/pisa-tb-node:4.3.1.9-pisa.<run>   (+ :4.3-latest)
-#   ghcr.io/<owner>/pisa-tb-edge:4.3.1.9-pisa.<run>   (+ :4.3-latest)
-# Edge source is taken straight from the upstream thingsboard-edge tag; PISA branding is applied in CI.
-name: PISA build images
+# Build PISA ThingsBoard images (server + Edge) and deploy the server - same pattern as the other PISA projects:
+# Docker Hub (pk178/work) + self-hosted runner on the server.
+# Copy this file to .github/workflows/pisa-build.yml
+name: Build & Deploy PISA IoT (ThingsBoard)
 
 on:
-  workflow_dispatch:
   push:
     branches: [ "pisa/4.3" ]
     paths:
       - "ui-ngx/**"
       - "pisa-dev/branding/**"
-      - "pisa-dev/deploy/docker/**"
+      - "pisa-dev/deploy/**"
       - ".github/workflows/pisa-build.yml"
+  workflow_dispatch:
+    inputs:
+      skip_build:
+        description: "Chỉ deploy (dùng image đã build), không build lại"
+        type: boolean
+        default: false
 
 env:
+  IMAGE_NAME: pk178/work
+  TAG_PREFIX: pisa-iot
   TB_VERSION: "4.3.1.9"
 
 jobs:
   build:
+    if: ${{ !inputs.skip_build }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: pisa-tb-node
+          - name: tb-node
             repo: ""                                   # this repository
             ref: ""
             branding_args: ""
             base_image: thingsboard/tb-node:4.3.1.9
             jar_path: /usr/share/thingsboard/bin/thingsboard.jar
-          - name: pisa-tb-edge
+          - name: tb-edge
             repo: thingsboard/thingsboard-edge
             ref: v4.3.1.9
             branding_args: "--edge"
             base_image: thingsboard/tb-edge:4.3.1.9EDGE
             jar_path: /usr/share/tb-edge/bin/tb-edge.jar
     steps:
-      - name: Checkout PISA repo
+      - name: Check out repository
         uses: actions/checkout@v4
         with:
           path: pisa
 
-      - name: Checkout upstream Edge source
+      - name: Check out upstream Edge source
         if: matrix.repo != ''
         uses: actions/checkout@v4
         with:
@@ -54,9 +58,7 @@ jobs:
           path: src
 
       - name: Select source folder
-        run: |
-          if [ -d src ]; then echo "SRC=src" >> "$GITHUB_ENV"; else echo "SRC=pisa" >> "$GITHUB_ENV"; fi
-          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+        run: if [ -d src ]; then echo "SRC=src" >> "$GITHUB_ENV"; else echo "SRC=pisa" >> "$GITHUB_ENV"; fi
 
       - uses: actions/setup-java@v4
         with:
@@ -76,15 +78,18 @@ jobs:
           mkdir ctx
           cp "$SRC"/application/target/*-boot.jar ctx/app.jar
           cp pisa/pisa-dev/deploy/docker/Dockerfile.overlay ctx/Dockerfile
-          ls -lh ctx
 
-      - uses: docker/login-action@v3
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - uses: docker/build-push-action@v6
+      - name: Build and push (RUN_NUMBER and latest)
+        uses: docker/build-push-action@v6
         with:
           context: ctx
           platforms: linux/amd64
@@ -93,21 +98,30 @@ jobs:
             BASE_IMAGE=${{ matrix.base_image }}
             JAR_PATH=${{ matrix.jar_path }}
           tags: |
-            ghcr.io/${{ env.OWNER }}/${{ matrix.name }}:${{ env.TB_VERSION }}-pisa.${{ github.run_number }}
-            ghcr.io/${{ env.OWNER }}/${{ matrix.name }}:4.3-latest
+            ${{ env.IMAGE_NAME }}:${{ env.TAG_PREFIX }}.${{ matrix.name }}-${{ github.run_number }}
+            ${{ env.IMAGE_NAME }}:${{ env.TAG_PREFIX }}.${{ matrix.name }}-latest
 
-  # Optional auto-deploy: after both images are pushed, SSH into the server and run update.sh.
-  # Enable with repository variable DEPLOY_ENABLED=true and secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY
-  # (optional DEPLOY_PORT). The server needs the repo cloned at /opt/pisa-iot/repo (see pisa-dev/deploy/README.md).
   deploy:
     needs: build
-    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
-    runs-on: ubuntu-latest
+    if: ${{ always() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: self-hosted
+    env:
+      WORKDIR: ${{ secrets.PISA_IOT_WORKDIR }}
     steps:
-      - uses: appleboy/ssh-action@v1
+      - name: Check out deploy files
+        uses: actions/checkout@v4
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          port: ${{ secrets.DEPLOY_PORT || 22 }}
-          script: /opt/pisa-iot/repo/pisa-dev/deploy/server/update.sh
+          sparse-checkout: pisa-dev/deploy
+
+      - name: Sync compose files to WORKDIR (keeps .env, backups, data)
+        shell: bash
+        run: |
+          test -n "$WORKDIR" || { echo "Secret PISA_IOT_WORKDIR chưa được đặt"; exit 1; }
+          mkdir -p "$WORKDIR"
+          cp -a pisa-dev/deploy/server/. "$WORKDIR/"
+          chmod +x "$WORKDIR"/*.sh
+
+      - name: Docker compose pull & up (first run = setup + database install)
+        shell: bash
+        working-directory: ${{ secrets.PISA_IOT_WORKDIR }}
+        run: ./update.sh

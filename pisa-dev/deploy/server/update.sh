@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Update to the newest config + image. Called by GitHub Actions (deploy job) or by hand.
+# Pull the newest image and restart. Run by the GitHub Actions deploy job (self-hosted runner) or by hand.
+# First run on a new server falls through to setup-server.sh (creates .env, installs the database).
 set -euo pipefail
 cd "$(dirname "$0")"
-git -C ../../.. pull --ff-only
+if [ ! -f .installed ]; then
+  exec ./setup-server.sh
+fi
 docker compose pull
 docker compose up -d
 docker image prune -f >/dev/null

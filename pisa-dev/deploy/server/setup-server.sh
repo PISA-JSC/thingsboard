@@ -6,8 +6,7 @@ cd "$(dirname "$0")"
 if [ ! -f .env ]; then
   cp .env.example .env
   sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env
-  echo "• Đã tạo .env với mật khẩu database ngẫu nhiên. Kiểm tra lại cổng và TB_IMAGE trong .env rồi chạy lại script."
-  exit 0
+  echo "• Đã tạo .env với mật khẩu database ngẫu nhiên (cổng mặc định: web 8380, MQTT 1883, Edge 7070)"
 fi
 set -a; . ./.env; set +a
 mkdir -p backups
