@@ -32,6 +32,14 @@ PALETTE_THEME = [  # indigo palette entries in theme.scss -> PISA green shades
     ("A400: #3d5afe,", "A400: #76a812,"), ("A700: #304ffe,", "A700: #5e8a00,"),
 ]
 
+# ThingsBoard Edge re-declares its own blue colours at the top of theme.scss
+COLORS_EDGE_THEME = [
+    ("$tb-primary-color: #2260a7;", "$tb-primary-color: #3f5c00; // PISA"),
+    ("$tb-secondary-color: #4c81bd;", "$tb-secondary-color: #5a7d1a; // PISA"),
+    ("$tb-hue3-color: #98bee7;", "$tb-hue3-color: #c8d9a3; // PISA"),
+    ("$tb-dark-primary-color: #9aa6e8;", "$tb-dark-primary-color: #a9c46e; // PISA"),
+]
+
 changed, warnings = [], []
 
 
@@ -146,10 +154,16 @@ def main():
         if not target.exists() or target.read_bytes() != (KIT / "assets" / name).read_bytes():
             shutil.copyfile(KIT / "assets" / name, target)
             changed.append(f"logo/favicon: {target.relative_to(ui)}")
+    # Edge uses its own logo file name
+    edge_logo = src / "assets" / "logo_title_white_edge.svg"
+    if edge_logo.exists() and edge_logo.read_bytes() != (KIT / "assets" / "logo_title_white.svg").read_bytes():
+        shutil.copyfile(KIT / "assets" / "logo_title_white.svg", edge_logo)
+        changed.append("logo Edge: src/assets/logo_title_white_edge.svg")
 
     # 2. colours
     patch(src / "scss" / "constants.scss", COLORS_CONSTANTS, "màu chủ đạo (constants.scss)")
     patch(src / "theme.scss", PALETTE_THEME, "bảng màu (theme.scss)")
+    patch(src / "theme.scss", COLORS_EDGE_THEME, "màu riêng của Edge (theme.scss)", required=False)
 
     # 3. titles
     for env in ("environment.ts", "environment.prod.ts"):
