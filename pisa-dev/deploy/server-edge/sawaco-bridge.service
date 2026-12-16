@@ -1,0 +1,19 @@
+# SAWACO -> Edge bridge running on the server (Edge MQTT on localhost:1884).
+#   sudo cp /home/ubuntu/pisa-iot/edge/sawaco-bridge.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now sawaco-bridge
+#   journalctl -u sawaco-bridge -f
+[Unit]
+Description=PISA SAWACO datalogger bridge -> ThingsBoard Edge
+After=network-online.target snap.docker.dockerd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/pisa-iot/sawaco-bridge
+ExecStart=/home/ubuntu/pisa-iot/sawaco-bridge/.venv/bin/python sawaco_bridge.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

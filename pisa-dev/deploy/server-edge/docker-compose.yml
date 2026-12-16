@@ -1,0 +1,50 @@
+# PISA IoT Edge running on the SAME server as the central ThingsBoard (for learning / SAWACO API data).
+# Joins the server's Docker network and reaches it as thingsboard:7070 - no extra public port needed for that.
+# Synced to $PISA_IOT_WORKDIR/edge by the deploy job; started by update-edge.sh once EDGE_KEY/EDGE_SECRET are set.
+name: pisa-iot-edge
+
+services:
+  tb-edge:
+    image: ${EDGE_IMAGE:?set EDGE_IMAGE in .env}
+    restart: always
+    depends_on: [edge-postgres]
+    ports:
+      - "${EDGE_WEB_PORT:-8381}:8080"      # Edge UI
+      - "${EDGE_MQTT_PORT:-1884}:1883"     # MQTT for the SAWACO bridge
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://edge-postgres:5432/tb-edge
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      CLOUD_ROUTING_KEY: ${EDGE_KEY:?set EDGE_KEY}
+      CLOUD_ROUTING_SECRET: ${EDGE_SECRET:?set EDGE_SECRET}
+      CLOUD_RPC_HOST: thingsboard           # central server container on the shared network
+      CLOUD_RPC_PORT: "7070"
+      CLOUD_RPC_SSL_ENABLED: "false"
+      DEFAULT_INACTIVITY_TIMEOUT: "7200"
+      JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx1g}
+    volumes:
+      - edge-data:/data
+      - edge-logs:/var/log/tb-edge
+    networks: [default, server]
+    logging:
+      driver: json-file
+      options: { max-size: "50m", max-file: "5" }
+
+  edge-postgres:
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_DB: tb-edge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - edge-pg-data:/var/lib/postgresql/data
+
+networks:
+  server:
+    external: true
+    name: pisa-iot_default      # network of the central server (compose project "pisa-iot")
+
+volumes:
+  edge-data:
+  edge-logs:
+  edge-pg-data:

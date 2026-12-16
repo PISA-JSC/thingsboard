@@ -111,7 +111,9 @@ jobs:
       - name: Check out deploy files
         uses: actions/checkout@v4
         with:
-          sparse-checkout: pisa-dev/deploy
+          sparse-checkout: |
+            pisa-dev/deploy
+            pisa-dev/sawaco-bridge
 
       - name: Sync compose files to WORKDIR (keeps .env, backups, data)
         shell: bash
@@ -119,9 +121,17 @@ jobs:
           test -n "$WORKDIR" || { echo "Secret PISA_IOT_WORKDIR chưa được đặt"; exit 1; }
           mkdir -p "$WORKDIR"
           cp -a pisa-dev/deploy/server/. "$WORKDIR/"
-          chmod +x "$WORKDIR"/*.sh
+          mkdir -p "$WORKDIR/edge" "$WORKDIR/sawaco-bridge"
+          cp -a pisa-dev/deploy/server-edge/. "$WORKDIR/edge/"
+          cp -a pisa-dev/sawaco-bridge/. "$WORKDIR/sawaco-bridge/"
+          chmod +x "$WORKDIR"/*.sh "$WORKDIR"/edge/*.sh
 
       - name: Docker compose pull & up (first run = setup + database install)
         shell: bash
         working-directory: ${{ secrets.PISA_IOT_WORKDIR }}
         run: ./update.sh
+
+      - name: Edge on the same server (starts once EDGE_KEY/EDGE_SECRET are in edge/.env)
+        shell: bash
+        working-directory: ${{ secrets.PISA_IOT_WORKDIR }}
+        run: ./edge/update-edge.sh
