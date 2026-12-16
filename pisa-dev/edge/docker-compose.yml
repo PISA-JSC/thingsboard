@@ -1,0 +1,48 @@
+# ThingsBoard Edge CE 4.3.1.9 for PISA local development.
+# Runs on the same Mac as the server in ../docker-compose.yml, so ports are shifted (18080, 11883, 15683-15688).
+# 1. Copy .env.example to .env and fill in the Edge key/secret from the server UI.
+# 2. docker compose up -d
+name: pisa-tb-edge-dev
+
+services:
+  tb-edge:
+    restart: always
+    image: "thingsboard/tb-edge:4.3.1.9EDGE"
+    ports:
+      - "18080:8080"
+      - "11883:1883"
+      - "15683-15688:5683-5688/udp"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tb-edge
+      CLOUD_ROUTING_KEY: ${EDGE_KEY}
+      CLOUD_ROUTING_SECRET: ${EDGE_SECRET}
+      CLOUD_RPC_HOST: ${CLOUD_RPC_HOST:-host.docker.internal}
+      CLOUD_RPC_PORT: ${CLOUD_RPC_PORT:-17070}
+      CLOUD_RPC_SSL_ENABLED: "false"
+      DEFAULT_INACTIVITY_TIMEOUT: "7200"   # seconds before a device is marked inactive
+    volumes:
+      - tb-edge-data:/data
+      - tb-edge-logs:/var/log/tb-edge
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - postgres
+
+  postgres:
+    restart: always
+    image: "postgres:16"
+    ports:
+      - "5432"
+    environment:
+      POSTGRES_DB: tb-edge
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - tb-edge-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  tb-edge-data:
+    name: pisa-tb-edge-data
+  tb-edge-logs:
+    name: pisa-tb-edge-logs
+  tb-edge-postgres-data:
+    name: pisa-tb-edge-postgres-data

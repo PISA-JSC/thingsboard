@@ -14,7 +14,7 @@ export function updateUserLang(translate: TranslateService, document: Document, 
     console.log(`User lang: ${targetLang}`);
   }
   if (!targetLang) {
-    targetLang = translate.getBrowserCultureLang();
+    targetLang = 'vi_VN'; // PISA: Vietnamese by default
     if (!env.production) {
       console.log(`Fallback to browser lang: ${targetLang}`);
     }

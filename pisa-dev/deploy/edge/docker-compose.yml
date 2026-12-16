@@ -1,0 +1,39 @@
+# PISA IoT Edge - runs on the site machine (Linux x86) next to the dataloggers.
+#   cp .env.example .env   # fill in Edge key/secret + server address
+#   docker compose up -d
+name: pisa-iot-edge
+
+services:
+  tb-edge:
+    image: ${EDGE_IMAGE:?set EDGE_IMAGE in .env}
+    restart: always
+    depends_on: [postgres]
+    ports:
+      - "8080:8080"     # local Edge UI for site operators
+      - "1883:1883"     # MQTT for the datalogger bridge / gateway
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tb-edge
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      CLOUD_ROUTING_KEY: ${EDGE_KEY:?set EDGE_KEY}
+      CLOUD_ROUTING_SECRET: ${EDGE_SECRET:?set EDGE_SECRET}
+      CLOUD_RPC_HOST: ${CLOUD_RPC_HOST:?set CLOUD_RPC_HOST}
+      CLOUD_RPC_PORT: ${CLOUD_RPC_PORT:-7070}
+      CLOUD_RPC_SSL_ENABLED: "false"
+      DEFAULT_INACTIVITY_TIMEOUT: "7200"
+    volumes:
+      - edge-data:/data
+      - edge-logs:/var/log/tb-edge
+
+  postgres:
+    image: postgres:16
+    restart: always
+    environment:
+      POSTGRES_DB: tb-edge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - edge-pg-data:/var/lib/postgresql/data
+
+volumes:
+  edge-data:
+  edge-logs:
+  edge-pg-data:

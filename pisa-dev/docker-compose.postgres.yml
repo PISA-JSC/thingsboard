@@ -1,0 +1,21 @@
+# Only PostgreSQL in Docker; ThingsBoard runs from source on the Mac.
+# Reuses the database volume created by docker-compose.yml (already installed for 4.3.1.9 with demo data).
+#   docker compose -f docker-compose.postgres.yml up -d
+name: pisa-tb-db
+
+services:
+  postgres:
+    restart: always
+    image: "postgres:16"
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: thingsboard
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+volumes:
+  postgres-data:
+    name: pisa-tb-postgres-data
+    external: true

@@ -1,0 +1,10 @@
+# PISA image = official ThingsBoard image + PISA-built application jar (branding + Vietnamese UI).
+# Used by .github/workflows/pisa-build.yml. Everything else (OS, Java, configs, start scripts) stays official.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG JAR_PATH
+USER root
+COPY app.jar /tmp/app.jar
+# overwrite in place so the original owner is kept
+RUN cat /tmp/app.jar > "${JAR_PATH}" && rm /tmp/app.jar && chmod 555 "${JAR_PATH}"
+USER thingsboard

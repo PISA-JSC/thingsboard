@@ -1,0 +1,97 @@
+# Builds the PISA ThingsBoard server and Edge images (linux/amd64) and pushes them to GitHub Container Registry:
+#   ghcr.io/<owner>/pisa-tb-node:4.3.1.9-pisa.<run>   (+ :4.3-latest)
+#   ghcr.io/<owner>/pisa-tb-edge:4.3.1.9-pisa.<run>   (+ :4.3-latest)
+# Edge source is taken straight from the upstream thingsboard-edge tag; PISA branding is applied in CI.
+name: PISA build images
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "pisa/4.3" ]
+    paths:
+      - "ui-ngx/**"
+      - "pisa-dev/branding/**"
+      - "pisa-dev/deploy/docker/**"
+      - ".github/workflows/pisa-build.yml"
+
+env:
+  TB_VERSION: "4.3.1.9"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: pisa-tb-node
+            repo: ""                                   # this repository
+            ref: ""
+            branding_args: ""
+            base_image: thingsboard/tb-node:4.3.1.9
+            jar_path: /usr/share/thingsboard/bin/thingsboard.jar
+          - name: pisa-tb-edge
+            repo: thingsboard/thingsboard-edge
+            ref: v4.3.1.9
+            branding_args: "--edge"
+            base_image: thingsboard/tb-edge:4.3.1.9EDGE
+            jar_path: /usr/share/tb-edge/bin/tb-edge.jar
+    steps:
+      - name: Checkout PISA repo
+        uses: actions/checkout@v4
+        with:
+          path: pisa
+
+      - name: Checkout upstream Edge source
+        if: matrix.repo != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+          path: src
+
+      - name: Select source folder
+        run: |
+          if [ -d src ]; then echo "SRC=src" >> "$GITHUB_ENV"; else echo "SRC=pisa" >> "$GITHUB_ENV"; fi
+          echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Apply PISA branding + Vietnamese
+        run: python3 pisa/pisa-dev/branding/apply_branding.py "$SRC/ui-ngx" ${{ matrix.branding_args }}
+
+      - name: Build application jar (with UI)
+        working-directory: ${{ env.SRC }}
+        run: mvn -B install -Dmaven.test.skip=true -Dlicense.skip=true -pl application -am
+
+      - name: Prepare Docker context
+        run: |
+          mkdir ctx
+          cp "$SRC"/application/target/*-boot.jar ctx/app.jar
+          cp pisa/pisa-dev/deploy/docker/Dockerfile.overlay ctx/Dockerfile
+          ls -lh ctx
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ctx
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            BASE_IMAGE=${{ matrix.base_image }}
+            JAR_PATH=${{ matrix.jar_path }}
+          tags: |
+            ghcr.io/${{ env.OWNER }}/${{ matrix.name }}:${{ env.TB_VERSION }}-pisa.${{ github.run_number }}
+            ghcr.io/${{ env.OWNER }}/${{ matrix.name }}:4.3-latest

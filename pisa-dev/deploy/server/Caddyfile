@@ -1,0 +1,6 @@
+# TB_DOMAIN = iot.pisa.example.vn  -> automatic HTTPS (Let's Encrypt; the domain must point to this server, ports 80/443 open)
+# TB_DOMAIN = :80                  -> plain HTTP on the LAN (no domain)
+{$TB_DOMAIN} {
+	encode gzip
+	reverse_proxy thingsboard:8080
+}
