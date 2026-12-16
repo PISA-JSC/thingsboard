@@ -1,7 +1,6 @@
 # PISA IoT - production ThingsBoard server (single node) on a Linux x86 server.
-#   cp .env.example .env   # fill in
-#   docker compose run --rm -e INSTALL_TB=true thingsboard   # first install only (skip if restoring a dump)
-#   docker compose up -d
+# First time:  ./setup-server.sh      Updates:  ./update.sh
+# All host ports come from .env so they never clash with other services on the server.
 name: pisa-iot
 
 services:
@@ -14,7 +13,7 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql/data
       - ./backups:/backups
-    # no ports: the database is only reachable inside this compose network
+    # no published port: the database is only reachable inside this compose network
 
   thingsboard:
     image: ${TB_IMAGE:?set TB_IMAGE in .env}
@@ -28,18 +27,20 @@ services:
       DEFAULT_INACTIVITY_TIMEOUT: "7200"     # SAWACO loggers: 10-15 min interval, up to 60 min delay
       JAVA_OPTS: ${JAVA_OPTS:--Xms1g -Xmx3g}
     ports:
-      - "1883:1883"                          # MQTT for devices that connect directly (close in firewall if unused)
-      - "${EDGE_RPC_BIND:-0.0.0.0}:7070:7070"  # Edge connections - restrict to Edge IPs / VPN
-    expose:
-      - "8080"                               # web UI only through Caddy (HTTPS)
+      - "${WEB_PORT:-8380}:8080"             # web UI + REST API
+      - "${MQTT_PORT:-1883}:1883"            # MQTT for devices that connect directly
+      - "${EDGE_RPC_BIND:-0.0.0.0}:${EDGE_RPC_PORT:-7070}:7070"   # Edge connections
     volumes:
       - tb-logs:/var/log/thingsboard
     logging:
       driver: json-file
       options: { max-size: "100m", max-file: "10" }
 
+  # Optional HTTPS with automatic Let's Encrypt certificate: set COMPOSE_PROFILES=https and TB_DOMAIN in .env.
+  # Needs host ports 80 and 443 free and the domain pointing to this server.
   caddy:
     image: caddy:2
+    profiles: ["https"]
     restart: always
     depends_on: [thingsboard]
     environment:
