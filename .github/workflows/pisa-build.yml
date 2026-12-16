@@ -71,7 +71,7 @@ jobs:
 
       - name: Build application jar (with UI)
         working-directory: ${{ env.SRC }}
-        run: mvn -B install -DskipTests -Dlicense.skip=true -pl application -am
+        run: mvn -B install -DskipTests -Dlicense.skip=true -Dpkg.package.phase=none -Dpkg.skip.deb=true -Dpkg.skip.rpm=true -Dpkg.skip.zip=true -pl application -am
 
       - name: Prepare Docker context
         run: |
